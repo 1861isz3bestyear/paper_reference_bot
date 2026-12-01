@@ -352,7 +352,12 @@ class BybitDemoClient:
         return str(order_id)
 
     def set_protection(
-        self, symbol: str, stop_loss: Decimal, take_profit: Decimal
+        self,
+        symbol: str,
+        stop_loss: Decimal,
+        take_profit: Decimal,
+        *,
+        trailing_distance: Decimal | None = None,
     ) -> None:
         """Set full-position stop loss and take profit.
 
@@ -373,6 +378,11 @@ class BybitDemoClient:
                     "takeProfit": format(take_profit, "f"),
                     "slOrderType": "Market",
                     "tpOrderType": "Market",
+                    **(
+                        {"trailingStop": format(trailing_distance, "f")}
+                        if trailing_distance is not None
+                        else {}
+                    ),
                 },
             )
         except BybitDemoError as exc:

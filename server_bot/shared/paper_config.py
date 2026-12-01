@@ -56,6 +56,7 @@ def _validate_config_fields(
         raise TypeError(msg)
 
 
+FULL_PERCENT = 100
 MINIMUM_SIGMA = 0.1
 MAXIMUM_SIGMA = 3.0
 MINIMUM_ORDER_SIZE = 0.01
@@ -96,6 +97,7 @@ class PaperBotConfig:
     leverage: int = 1
     slippage_bps: float = 0.0
     take_profit_pct: float = 0.0
+    trailing_stop_pct: float = 0.0
     tunnel: TunnelSettings = field(default_factory=TunnelSettings)
 
     def validate(self, *, for_server: bool = False) -> None:
@@ -149,6 +151,12 @@ class PaperBotConfig:
             if self.data_source != "Bybit REST" or self.reverse_ticker:
                 msg = "VWAP zero hedge requires non-reversed Bybit perpetuals."
                 raise ValueError(msg)
+        if not 0 <= self.trailing_stop_pct < FULL_PERCENT:
+            msg = "Trailing stop percentage must be in [0, 100)."
+            raise ValueError(msg)
+        if self.trailing_stop_pct and self.strategy_mode != TUNNEL_MODE:
+            msg = "Trailing stop requires Snapshot tunnel."
+            raise ValueError(msg)
         if self.strategy_mode == TUNNEL_MODE:
             self._validate_tunnel()
         self._validate_non_hedge_sigma()
@@ -306,6 +314,8 @@ class PaperBotConfig:
             msg = "Use the Lima server export for leveraged paper trading."
             raise ValueError(msg)
         values: dict[str, object] = asdict(self)
+        if not self.trailing_stop_pct:
+            _ = values.pop("trailing_stop_pct")
         if self.strategy_mode == TUNNEL_MODE:
             values["tunnel"] = tunnel_values(self.tunnel)
         else:
@@ -328,6 +338,7 @@ class PaperBotConfig:
         self.validate(for_server=True)
         values: dict[str, object] = asdict(self)
         _ = values.pop("tunnel")
+        _ = values.pop("trailing_stop_pct")
         # Zero-sigma exits are valid for the reference strategy, but the
         # optional
         # signed-leg schema requires strictly positive/negative close levels.
@@ -399,6 +410,7 @@ class PaperBotConfig:
                 "close_order_vwap_sigma",
                 "initial_capital",
                 "stop_loss_pct",
+                "trailing_stop_pct",
                 "allow_immediate_reentry",
                 "vwap_anchor_reset_weeks",
                 "anchor_before_strategy_start",
@@ -453,6 +465,7 @@ class PaperBotConfig:
                 leverage=integer(values.get("leverage", 1)),
                 slippage_bps=number(values.get("slippage_bps", 0.0)),
                 take_profit_pct=number(values.get("take_profit_pct", 0.0)),
+                trailing_stop_pct=number(values.get("trailing_stop_pct", 0)),
                 tunnel=parse_tunnel(values.get("tunnel", {})),
             )
         except FileNotFoundError as exc:

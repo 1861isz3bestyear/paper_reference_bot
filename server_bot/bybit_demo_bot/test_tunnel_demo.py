@@ -568,3 +568,68 @@ def test_demo_journal_requires_resume_before_creating_client(
             paths=cli.DemoPaths(state=state),
         )
     factory.assert_not_called()
+
+
+@pytest.mark.parametrize("short", [False, True], ids=["long", "short"])
+def test_trailing_distance_from_fill(
+    bot: TunnelDemoBot, monkeypatch: pytest.MonkeyPatch, *, short: bool
+) -> None:
+    """Round the fill-based distance up and preserve an installed trail."""
+    monkeypatch.setattr(
+        tunnel_executor,
+        "archive_decision",
+        Mock(
+            return_value=TunnelDecision(
+                direction=-1 if short else 1,
+                state=3,
+                votes=2,
+                target_ceiling=float("nan"),
+            )
+        ),
+    )
+    stop, target = (
+        (Decimal("102.01"), Decimal("98.98"))
+        if short
+        else (Decimal("99.99"), Decimal("103.02"))
+    )
+    bot.config = replace(bot.config, trailing_stop_pct=0.25)
+    client = bot.client
+    assert isinstance(client, Mock)
+    _ = bot.reconcile_once(NOW)
+    position = {
+        "side": "Sell" if short else "Buy",
+        "size": "10",
+        "avgPrice": "101",
+    }
+    mock_child(client, "position").return_value = position
+    mock_child(client, "order_by_link").return_value = {"orderStatus": "Filled"}
+    _ = bot.reconcile_once(NOW)
+    update = mock_child(client, "set_protection")
+    update.assert_called_once_with(
+        "BTCUSDT",
+        stop,
+        target,
+        trailing_distance=Decimal("0.26"),
+    )
+    position["trailingStop"] = "0.26"
+    _ = bot.reconcile_once(NOW)
+    update.assert_called_with("BTCUSDT", stop, target)
+
+
+@pytest.mark.parametrize("pct", [0.0, 0.25])
+def test_trailing_config_round_trip(tmp_path: Path, pct: float) -> None:
+    """Preserve enabled distances and the legacy disabled representation."""
+    config = replace(tunnel_config(), trailing_stop_pct=pct)
+    path = tmp_path / "config.json"
+    config.save(path)
+    assert (
+        "trailing_stop_pct" in json_object(path.read_text(encoding="utf-8"))
+    ) == bool(pct)
+    assert PaperBotConfig.load(path) == config
+
+
+@pytest.mark.parametrize("pct", [-0.01, 100, float("nan"), float("inf")])
+def test_invalid_trailing_distance(pct: float) -> None:
+    """Reject distances outside the supported finite percentage range."""
+    with pytest.raises(ValueError, match="Trailing stop percentage"):
+        replace(tunnel_config(), trailing_stop_pct=pct).validate()

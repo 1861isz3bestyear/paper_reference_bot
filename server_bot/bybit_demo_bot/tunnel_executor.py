@@ -10,6 +10,7 @@ import signal
 import sqlite3
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from decimal import ROUND_UP, Decimal
 from time import sleep
 from typing import TYPE_CHECKING
 
@@ -221,9 +222,10 @@ class TunnelDemoBot:
             msg = "Exchange position does not match the tunnel entry."
             raise RuntimeError(msg)
         entry = positive_decimal(position["avgPrice"])
+        tick = price_tick(self.client.instruments("BTCUSDT"))
         stop, target = round_protection(
             protection(entry, intent, config=self.config),
-            price_tick(self.client.instruments("BTCUSDT")),
+            tick,
             side=intent.side,
         )
         if not (
@@ -233,7 +235,17 @@ class TunnelDemoBot:
         ):
             msg = "Fill protection collapses on the exchange grid."
             raise RuntimeError(msg)
-        self.client.set_protection("BTCUSDT", stop, target)
+        distance = entry * Decimal(str(self.config.trailing_stop_pct)) / 100
+        distance = (distance / tick).to_integral_value(rounding=ROUND_UP) * tick
+        if (
+            distance
+            and Decimal(str(position.get("trailingStop") or "0")) != distance
+        ):
+            self.client.set_protection(
+                "BTCUSDT", stop, target, trailing_distance=distance
+            )
+        else:
+            self.client.set_protection("BTCUSDT", stop, target)
         order = self.client.order_by_link("BTCUSDT", intent.link)
         if order is not None and order.get("orderStatus") == "Filled":
             self.journal.finish(owned=True)

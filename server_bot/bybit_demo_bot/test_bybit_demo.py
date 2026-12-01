@@ -112,8 +112,10 @@ def completed_candles(
     }])
 
 
+@pytest.mark.parametrize("distance", [None, Decimal("0.26")])
 def test_client_public_and_private_helpers(
     monkeypatch: pytest.MonkeyPatch,
+    distance: Decimal | None,
 ) -> None:
     """Verify client public and private helpers."""
     payloads = iter(
@@ -158,7 +160,9 @@ def test_client_public_and_private_helpers(
     assert position is not None
     assert position["side"] == "Buy"
     assert client.market_order("BTCUSDT", "Buy", Decimal(".01")) == "abc"
-    client.set_protection("BTCUSDT", Decimal(99), Decimal(110))
+    client.set_protection(
+        "BTCUSDT", Decimal(99), Decimal(110), trailing_distance=distance
+    )
     assert requests[-1].full_url.startswith(
         "https://api-demo.bybit.com/v5/position/trading-stop"
     )
@@ -171,6 +175,7 @@ def test_client_public_and_private_helpers(
         "tpslMode": "Full",
         "stopLoss": "99",
         "takeProfit": "110",
+        **({"trailingStop": "0.26"} if distance is not None else {}),
         "slOrderType": "Market",
         "tpOrderType": "Market",
     }

@@ -106,6 +106,13 @@ executor, using the default archive and journal paths above. Do not start
 `server_bot.cli start` for this strategy: that command starts the older reference
 and live-paper applications.
 
+To enable Bybit's exchange-managed trailing stop for Snapshot tunnel demo trades,
+add `"trailing_stop_pct": 1.0` at the top level of the JSON config. Omit it or
+set it to zero to disable it for new positions. After confirming a fill, the
+bot converts the percentage of average entry price into a fixed price distance,
+rounded up to a tick. From installation, the exchange trails the favorable
+price extreme for either side. The initial fixed stop and take profit still apply.
+
 Positive GEX uses states 1/2/3 and eligible option-level proximity. Negative GEX
 uses oscillator direction without positive-state wall restrictions. Export all
 three oscillators enabled and required votes set to 2 for a two-vote quorum.
