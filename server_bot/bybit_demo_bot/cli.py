@@ -7,7 +7,7 @@ import argparse
 import fcntl
 import hashlib
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from bybit_demo_bot.client import BybitDemoClient, BybitDemoError
@@ -39,6 +39,17 @@ class DemoPaths:
 
     archive: Path = ROOT / "tunnel_inputs.sqlite"
     state: Path = ROOT / "bybit_demo_tunnel.sqlite"
+
+
+def journal_fingerprint(config: PaperBotConfig) -> str:
+    """Identify the strategy independently of its adjustable trailing stop.
+
+    Returns:
+        The digest used by journals created before trailing stops existed.
+
+    """
+    identity = replace(config, trailing_stop_pct=0.0).to_json()
+    return hashlib.sha256(identity.encode()).hexdigest()
 
 
 def run_demo_command(
@@ -83,7 +94,7 @@ def run_demo_command(
             raise RuntimeError(message) from None
         journal = TunnelJournal(
             path=selected.state,
-            fingerprint=hashlib.sha256(config.to_json().encode()).hexdigest(),
+            fingerprint=journal_fingerprint(config),
         )
         with archive_while_running():
             TunnelDemoBot(

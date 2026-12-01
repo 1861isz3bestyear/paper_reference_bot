@@ -108,7 +108,9 @@ and live-paper applications.
 
 To enable Bybit's exchange-managed trailing stop for Snapshot tunnel demo trades,
 add `"trailing_stop_pct": 1.0` at the top level of the JSON config. Omit it or
-set it to zero to disable it for new positions. After confirming a fill, the
+set it to zero to disable it. Restart the demo service with the same journal
+after changing only this setting. On reconciliation the bot also updates the
+trail on an open position it owns. After confirming a fill, the
 bot converts the percentage of average entry price into a fixed price distance,
 rounded up to a tick. From installation, the exchange trails the favorable
 price extreme for either side. The initial fixed stop and take profit still apply.

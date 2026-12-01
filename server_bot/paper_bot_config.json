@@ -6,6 +6,7 @@
   "close_order_vwap_sigma": 0,
   "initial_capital": 10000.0,
   "stop_loss_pct": 2.0,
+  "trailing_stop_pct": 0.0,
   "allow_immediate_reentry": true,
   "vwap_anchor_reset_weeks": 1,
   "anchor_before_strategy_start": false,

@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import signal
 from dataclasses import replace
@@ -614,6 +615,11 @@ def test_trailing_distance_from_fill(
     position["trailingStop"] = "0.26"
     _ = bot.reconcile_once(NOW)
     update.assert_called_with("BTCUSDT", stop, target)
+    bot.config = replace(bot.config, trailing_stop_pct=0.0)
+    _ = bot.reconcile_once(NOW)
+    update.assert_called_with(
+        "BTCUSDT", stop, target, trailing_distance=Decimal(0)
+    )
 
 
 @pytest.mark.parametrize("pct", [0.0, 0.25])
@@ -633,3 +639,31 @@ def test_invalid_trailing_distance(pct: float) -> None:
     """Reject distances outside the supported finite percentage range."""
     with pytest.raises(ValueError, match="Trailing stop percentage"):
         replace(tunnel_config(), trailing_stop_pct=pct).validate()
+
+
+def test_resume_legacy_journal_with_changed_trail(tmp_path: Path) -> None:
+    """Recover pending intent across trail changes in the original journal."""
+    config = tunnel_config()
+    path = tmp_path / "demo.sqlite"
+    legacy = TunnelJournal(
+        path=path,
+        fingerprint=hashlib.sha256(config.to_json().encode()).hexdigest(),
+    )
+    legacy.prepare()
+    legacy.record("candle", "decision", pending="original intent")
+    for pct in (1.0, 0.5, 0.0):
+        journal = TunnelJournal(
+            path=path,
+            fingerprint=cli.journal_fingerprint(
+                replace(config, trailing_stop_pct=pct)
+            ),
+        )
+        journal.prepare()
+        assert journal.get("pending") == "original intent"
+    with pytest.raises(ValueError, match="configuration differs"):
+        TunnelJournal(
+            path=path,
+            fingerprint=cli.journal_fingerprint(
+                replace(config, initial_capital=100)
+            ),
+        ).prepare()

@@ -237,10 +237,7 @@ class TunnelDemoBot:
             raise RuntimeError(msg)
         distance = entry * Decimal(str(self.config.trailing_stop_pct)) / 100
         distance = (distance / tick).to_integral_value(rounding=ROUND_UP) * tick
-        if (
-            distance
-            and Decimal(str(position.get("trailingStop") or "0")) != distance
-        ):
+        if Decimal(str(position.get("trailingStop") or "0")) != distance:
             self.client.set_protection(
                 "BTCUSDT", stop, target, trailing_distance=distance
             )
